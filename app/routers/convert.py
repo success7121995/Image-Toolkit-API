@@ -9,7 +9,7 @@ from app.config import Settings, get_settings
 from app.schemas.convert import ErrorResponse, QualityPreset
 from app.services.conversion_service import convert_image_to_svg
 
-router = APIRouter(prefix="/api/v1", tags=["convert"])
+router = APIRouter(tags=["convert"])
 
 
 @router.post(

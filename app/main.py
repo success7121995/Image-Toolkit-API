@@ -65,9 +65,10 @@ def create_app() -> FastAPI:
     application.add_exception_handler(VectorizationError, _handle_vectorization_error)  # type: ignore[arg-type]
     application.add_exception_handler(Exception, _handle_unexpected_error)
 
-    # Register thin API routers.
+    # Register thin API routers (expose /convert for proxy prefix stripping and /api/v1/convert).
     application.include_router(health.router)
     application.include_router(convert.router)
+    application.include_router(convert.router, prefix="/api/v1")
 
     return application
 

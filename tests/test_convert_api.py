@@ -160,3 +160,15 @@ def test_visual_fidelity_gradient_ssim(client: TestClient) -> None:
     out_arr = _rasterize_svg_to_rgb_array(response.content, 160, 160)
     score = float(ssim(src_arr, out_arr, channel_axis=2))
     assert score >= 0.90, f"Expected SSIM >= 0.90 on gradient fixture, got {score:.4f}"
+
+
+def test_convert_root_alias_route(client: TestClient) -> None:
+    """POST /convert works alongside /api/v1/convert for reverse-proxy path stripping."""
+    png_bytes = make_crisp_vector_png(64, 64)
+    response = client.post(
+        "/convert",
+        files={"file": ("alias.png", png_bytes, "image/png")},
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/svg+xml; charset=utf-8"
+    assert "<svg" in response.text
