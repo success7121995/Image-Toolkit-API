@@ -42,7 +42,7 @@ jobs:
     name: Deploy to AWS Lightsail
     needs: test
     runs-on: ubuntu-latest
-    # environment: production  # Uncomment and set your GitHub Environment name if secrets are scoped to an environment
+    environment: Lightsail
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
