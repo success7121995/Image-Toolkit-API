@@ -1,0 +1,19 @@
+services:
+    api:
+        container_name: image-toolkit-api
+        build: .
+        restart: unless-stopped
+        ports:
+            - "${PORT:-8023}:${PORT:-8023}"
+        environment:
+            - PORT
+            - ALLOWED_ORIGINS
+            - MAX_UPLOAD_BYTES
+            - MAX_IMAGE_PIXELS
+            - MAX_TRACE_DIMENSION
+        networks:
+            - web_network
+
+networks:
+    web_network:
+        external: true

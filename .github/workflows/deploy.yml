@@ -1,0 +1,113 @@
+name: Deploy Image Toolkit API
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Lint, Typecheck & Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install system dependencies for CairoSVG
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libcairo2
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install ".[dev]"
+
+      - name: Run Ruff linter
+        run: ruff check app
+
+      - name: Run Mypy typechecker
+        run: mypy app
+
+      - name: Run Pytest suite
+        run: pytest
+
+  deploy:
+    name: Deploy to AWS Lightsail
+    needs: test
+    runs-on: ubuntu-latest
+    # environment: production  # Uncomment and set your GitHub Environment name if secrets are scoped to an environment
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          LIGHTSAIL_IP: ${{ secrets.LIGHTSAIL_IP }}
+          LIGHTSAIL_SSH_KEY: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$LIGHTSAIL_SSH_KEY" > ~/.ssh/lightsail_key
+          chmod 600 ~/.ssh/lightsail_key
+          ssh-keyscan -H "$LIGHTSAIL_IP" >> ~/.ssh/known_hosts
+
+      - name: Sync project files to Lightsail
+        env:
+          LIGHTSAIL_IP: ${{ secrets.LIGHTSAIL_IP }}
+          LIGHTSAIL_USER: ${{ secrets.LIGHTSAIL_USER }}
+        run: |
+          ssh -i ~/.ssh/lightsail_key "${LIGHTSAIL_USER}@${LIGHTSAIL_IP}" "mkdir -p ~/image-toolkit-api"
+          rsync -avz --delete \
+            --exclude='.git' \
+            --exclude='.env' \
+            --exclude='__pycache__' \
+            --exclude='.pytest_cache' \
+            --exclude='.mypy_cache' \
+            --exclude='.ruff_cache' \
+            -e "ssh -i ~/.ssh/lightsail_key" \
+            ./ "${LIGHTSAIL_USER}@${LIGHTSAIL_IP}:~/image-toolkit-api/"
+
+      - name: Build, start container & verify health
+        env:
+          LIGHTSAIL_IP: ${{ secrets.LIGHTSAIL_IP }}
+          LIGHTSAIL_USER: ${{ secrets.LIGHTSAIL_USER }}
+          PORT: ${{ secrets.PORT }}
+          ALLOWED_ORIGINS: ${{ secrets.ALLOWED_ORIGINS }}
+          MAX_UPLOAD_BYTES: ${{ vars.MAX_UPLOAD_BYTES }}
+          MAX_IMAGE_PIXELS: ${{ vars.MAX_IMAGE_PIXELS }}
+          MAX_TRACE_DIMENSION: ${{ vars.MAX_TRACE_DIMENSION }}
+        run: |
+          {
+            [ -n "$PORT" ] && printf 'export PORT=%q\n' "$PORT"
+            [ -n "$ALLOWED_ORIGINS" ] && printf 'export ALLOWED_ORIGINS=%q\n' "$ALLOWED_ORIGINS"
+            [ -n "$MAX_UPLOAD_BYTES" ] && printf 'export MAX_UPLOAD_BYTES=%q\n' "$MAX_UPLOAD_BYTES"
+            [ -n "$MAX_IMAGE_PIXELS" ] && printf 'export MAX_IMAGE_PIXELS=%q\n' "$MAX_IMAGE_PIXELS"
+            [ -n "$MAX_TRACE_DIMENSION" ] && printf 'export MAX_TRACE_DIMENSION=%q\n' "$MAX_TRACE_DIMENSION"
+            cat << 'EOF'
+            set -euo pipefail
+            cd ~/image-toolkit-api
+
+            docker network inspect web_network >/dev/null 2>&1 || docker network create web_network
+            docker compose -f docker-compose.prod.yml up -d --build --remove-orphans
+            docker image prune -f
+
+            TARGET_PORT="${PORT:-8023}"
+            for i in $(seq 1 15); do
+              if curl -fsS "http://127.0.0.1:${TARGET_PORT}/health"; then
+                echo ""
+                echo "Deployment healthy on port ${TARGET_PORT}"
+                exit 0
+              fi
+              sleep 2
+            done
+
+            docker compose -f docker-compose.prod.yml logs --tail=50
+            exit 1
+          EOF
+          } | ssh -i ~/.ssh/lightsail_key "${LIGHTSAIL_USER}@${LIGHTSAIL_IP}" "bash -s"

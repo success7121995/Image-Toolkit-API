@@ -44,10 +44,11 @@ def create_app() -> FastAPI:
     )
 
     # Expose custom conversion metadata headers to browser clients.
+    # Disable allow_credentials when wildcard origin is configured per CORS spec.
     application.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
-        allow_credentials=True,
+        allow_credentials="*" not in origins,
         allow_methods=["*"],
         allow_headers=["*"],
         expose_headers=[
