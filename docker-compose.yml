@@ -1,0 +1,19 @@
+services:
+    api:
+        container_name: image-toolkit-api
+        build: .
+        ports:
+            - "${PORT:-8023}:${PORT:-8023}"
+        env_file:
+            - .env
+        volumes:
+            - ./app:/app/app
+            - ./tests:/app/tests
+            - ./pyproject.toml:/app/pyproject.toml
+        command: sh -c "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8023} --reload"
+        networks:
+            - web_network
+
+networks:
+    web_network:
+        external: true
