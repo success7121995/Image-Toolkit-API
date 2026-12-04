@@ -10,7 +10,7 @@ dependencies = [
     "pydantic-settings>=2.6.0",
     "python-multipart>=0.0.17",
     "pillow>=11.0.0",
-    "vtracer>=0.6.11",
+    "vtracer>=0.6.11,<1.0.0",
 ]
 
 [project.optional-dependencies]

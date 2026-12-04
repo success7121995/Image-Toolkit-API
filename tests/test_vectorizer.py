@@ -1,8 +1,11 @@
 """Unit tests for vtracer vectorization and preset configurations."""
 
+from types import SimpleNamespace
+
 import pytest
 
 from app.schemas.convert import QualityPreset, get_preset_config
+from app.services.imaging import vectorizer
 from app.services.imaging.vectorizer import (
     VectorizationError,
     _normalize_svg_for_illustrator,
@@ -42,6 +45,20 @@ def test_vectorize_invalid_bytes_raises_vectorization_error() -> None:
     cfg = get_preset_config(QualityPreset.ULTRA)
     with pytest.raises(VectorizationError):
         vectorize_to_svg(b"not-a-png", cfg)
+
+
+def test_vectorize_resolves_converter_from_vtracer_module(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Resolve the converter dynamically for vtracer distributions without typed attributes."""
+    monkeypatch.setattr(
+        vectorizer,
+        "vtracer",
+        SimpleNamespace(convert_raw_image_to_svg=lambda *args, **kwargs: "<svg></svg>"),
+    )
+    cfg = get_preset_config(QualityPreset.ULTRA)
+
+    svg = vectorize_to_svg(b"png-bytes", cfg)
+
+    assert svg == "<svg></svg>"
 
 
 def test_normalize_svg_sets_dimensions_and_strips_whitespace() -> None:
