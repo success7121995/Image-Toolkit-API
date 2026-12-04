@@ -9,6 +9,8 @@ from app.schemas.convert import VectorizerConfig
 
 _SVG_NAMESPACE = "http://www.w3.org/2000/svg"
 _PATH_OR_RECT_RE = re.compile(r"<(?:path|rect)\b")
+_SVG_OPEN_TAG_RE = re.compile(r"<svg\b[^>]*>")
+_INTER_TAG_WHITESPACE_RE = re.compile(r">\s+<")
 
 ET.register_namespace("", _SVG_NAMESPACE)
 
@@ -30,8 +32,15 @@ def _normalize_svg_for_illustrator(
     height: int | None,
 ) -> str:
     """Normalize root SVG attributes for Adobe Illustrator and strip inter-element whitespace."""
+    match = _SVG_OPEN_TAG_RE.search(svg_output)
+    closing_idx = svg_output.rfind("</svg>")
+    if match is None or closing_idx == -1 or closing_idx < match.end():
+        raise VectorizationError("Vectorization engine returned malformed SVG XML.")
+
+    # Parse only the root <svg ...> tag to avoid building a full DOM for large SVGs.
+    open_tag = match.group(0)
     try:
-        root = ET.fromstring(svg_output)
+        root = ET.fromstring(f"{open_tag}</svg>")
     except ET.ParseError as exc:
         raise VectorizationError(
             "Vectorization engine returned malformed SVG XML."
@@ -46,14 +55,10 @@ def _normalize_svg_for_illustrator(
         root.set("height", resolved_height)
         root.set("viewBox", f"0 0 {resolved_width} {resolved_height}")
 
-    # Strip unnecessary whitespace/newlines between elements to compact the XML payload.
-    for elem in root.iter():
-        if elem.text is not None and not elem.text.strip():
-            elem.text = None
-        if elem.tail is not None and not elem.tail.strip():
-            elem.tail = None
-
-    return ET.tostring(root, encoding="unicode")
+    normalized_shell = ET.tostring(root, encoding="unicode", short_empty_elements=False)
+    normalized_open_tag = normalized_shell[: normalized_shell.index(">") + 1]
+    body = _INTER_TAG_WHITESPACE_RE.sub("><", svg_output[match.end() : closing_idx].strip())
+    return f"{normalized_open_tag}{body}</svg>"
 
 
 def vectorize_to_svg(

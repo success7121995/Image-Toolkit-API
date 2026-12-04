@@ -3,7 +3,11 @@
 import pytest
 
 from app.schemas.convert import QualityPreset, get_preset_config
-from app.services.imaging.vectorizer import VectorizationError, vectorize_to_svg
+from app.services.imaging.vectorizer import (
+    VectorizationError,
+    _normalize_svg_for_illustrator,
+    vectorize_to_svg,
+)
 from tests.conftest import make_crisp_vector_png
 
 
@@ -38,3 +42,26 @@ def test_vectorize_invalid_bytes_raises_vectorization_error() -> None:
     cfg = get_preset_config(QualityPreset.ULTRA)
     with pytest.raises(VectorizationError):
         vectorize_to_svg(b"not-a-png", cfg)
+
+
+def test_normalize_svg_sets_dimensions_and_strips_whitespace() -> None:
+    """SVG normalization sets width, height, viewBox and removes inter-tag whitespace."""
+    raw_svg = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<svg xmlns="http://www.w3.org/2000/svg" version="1.1">\n'
+        '  <path d="M0 0 L10 10 Z" fill="#000000" />\n'
+        "</svg>\n"
+    )
+    normalized = _normalize_svg_for_illustrator(raw_svg, width=100, height=80)
+    assert 'width="100"' in normalized
+    assert 'height="80"' in normalized
+    assert 'viewBox="0 0 100 80"' in normalized
+    assert ">\n" not in normalized
+    assert normalized.startswith("<svg ")
+    assert normalized.endswith("</svg>")
+
+
+def test_normalize_svg_malformed_raises_vectorization_error() -> None:
+    """Malformed SVG input raises VectorizationError."""
+    with pytest.raises(VectorizationError):
+        _normalize_svg_for_illustrator("not an svg", width=10, height=10)
