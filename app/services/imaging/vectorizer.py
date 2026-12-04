@@ -3,6 +3,7 @@
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
+from typing import cast
 
 import vtracer
 
@@ -72,7 +73,10 @@ def vectorize_to_svg(
     """Convert lossless PNG bytes into a compact, Illustrator-ready UTF-8 SVG string."""
     try:
         # Invoke vtracer strictly in memory using the resolved preset parameters.
-        convert_raw_image_to_svg: Callable[..., str] = vtracer.convert_raw_image_to_svg
+        converter_attribute = "convert_raw_image_to_svg"
+        convert_raw_image_to_svg = cast(
+            Callable[..., str], getattr(vtracer, converter_attribute)
+        )
         svg_output = convert_raw_image_to_svg(
             png_bytes,
             img_format="png",
